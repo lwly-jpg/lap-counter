@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}
+</style>
+<title>Lap Counter</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column, sticky scoreboard header, big tap rows, add-names box at the bottom */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --fg: #15202b; --muted: #5b6b7a; --line: #d9e0e6;
+  --accent: #1b5fd1; --accent-fg: #ffffff; --tap: #e6efff; --danger: #b42318;
+  --seg1: #1b5fd1; --seg2: #f2b705; --seg3: #12936b; --seg4: #d9480f; --seg5: #7048e8; --seg6: #0c8599; --seg-text: #ffffff; --seg-text-dark: #15202b;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f151b; --surface: #18212a; --fg: #e8eef3; --muted: #93a3b2; --line: #2a3642;
+  --accent: #5b9bff; --accent-fg: #0b1220; --tap: #1f3150; --danger: #ff7b6e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f151b; --surface: #18212a; --fg: #e8eef3; --muted: #93a3b2; --line: #2a3642;
+  --accent: #5b9bff; --accent-fg: #0b1220; --tap: #1f3150; --danger: #ff7b6e; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--body); -webkit-tap-highlight-color: transparent; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 560px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 32px; }
+
+header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 12px; padding-block: 10px; }
+header h1 { font: 700 1.5rem/1 var(--display); letter-spacing: .02em; text-transform: uppercase; margin: 0; flex: 1; }
+.total { font: 600 .8rem var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.total b { font: 700 1.4rem var(--display); color: var(--fg); font-variant-numeric: tabular-nums; }
+
+button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--danger); }
+button:disabled { opacity: .4; }
+
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; padding-block: 12px; }
+.toolbar button { flex: 1; min-width: 0; }
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: stretch; gap: 8px; }
+.tapper { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; min-height: 68px; border-radius: 14px; background: var(--surface); }
+.tapper:active { background: var(--tap); }
+.tapper.bump { animation: bump .25s ease-out; }
+@keyframes bump { from { background: var(--tap); } to { background: var(--surface); } }
+.tapper .name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.1rem; overflow-wrap: anywhere; }
+.tapper .count { font: 700 2.4rem/1 var(--display); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+.minus { width: 56px; border-radius: 14px; font-size: 1.4rem; color: var(--muted); }
+
+.edit-row { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px; }
+.edit-row input { flex: 1; min-width: 0; }
+.edit-row .c { font: 700 1.3rem var(--display); color: var(--muted); min-width: 2.5ch; text-align: center; font-variant-numeric: tabular-nums; }
+
+input, textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+textarea { resize: vertical; min-height: 3.2em; }
+
+h2 { font: 700 1rem var(--display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 24px 0 8px; }
+.add { display: flex; flex-direction: column; gap: 8px; }
+.hint { color: var(--muted); font-size: .85rem; margin: 0; }
+.empty { text-align: center; color: var(--muted); padding: 32px 8px; border: 1px dashed var(--line); border-radius: 14px; }
+
+.left-list { display: flex; flex-direction: column; gap: 6px; }
+.left-item { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.left-item span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.left-item button { padding: 6px 10px; font-size: .85rem; }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 14px; overflow: hidden; }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+td.n { text-align: right; font: 700 1.3rem var(--display); font-variant-numeric: tabular-nums; }
+th.n { text-align: right; }
+tfoot td { font-weight: 600; border-bottom: 0; }
+.tag { font-size: .75rem; color: var(--muted); font-weight: 400; }
+.copybox { width: 100%; min-height: 8em; font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+.confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--danger); border-radius: 12px; padding: 10px; margin-top: 8px; }
+.confirm p { margin: 0; flex: 1 1 100%; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 20; }
+.wheel-wrap { position: relative; width: min(100%, 420px); aspect-ratio: 1; margin: 16px auto 12px; max-width: 100%; }
+#wheel { width: 100%; height: 100%; display: block; }
+.pointer { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; z-index: 2;
+  border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid var(--fg); }
+.spin { width: 100%; font: 700 1.5rem var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 14px; }
+.winner { margin-top: 12px; text-align: center; background: var(--surface); border: 2px solid var(--accent); border-radius: 14px; padding: 16px; }
+.winner-label { font: 700 .9rem var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
+.winner-name { font: 700 2.4rem/1.1 var(--display); overflow-wrap: anywhere; text-wrap: balance; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--muted); font-size: .9rem; }
+.check input { width: auto; }
+.winners { margin: 0 0 8px; padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; }
+.edit-entries { margin-top: 12px; }
+.edit-entries summary { cursor: pointer; color: var(--accent); font-weight: 600; padding-block: 8px; }
+.edit-entries > * + * { margin-top: 8px; }
+.swatch { display: inline-block; width: .8em; height: .8em; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+tr.out td { color: var(--muted); text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) { .tapper.bump { animation: none; } }
+</style>
+
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="title">Lap Counter</h1>
+  <div class="total">Total <b id="total">0</b></div>
+</div></header>
+
+<main class="wrap">
+  <!-- COUNTING VIEW -->
+  <section id="countView">
+    <div class="toolbar">
+      <button id="undoBtn" type="button">Undo last lap</button>
+      <button id="editBtn" type="button">Edit names</button>
+      <button id="finishBtn" type="button" class="primary">Finish</button>
+    </div>
+    <div id="list" class="list"></div>
+
+    <h2>Add runners</h2>
+    <form id="addForm" class="add">
+      <textarea id="addInput" placeholder="One name per line, or separated by commas" rows="2"></textarea>
+      <button type="submit" class="primary">Add</button>
+      <p class="hint">Removing someone who has laps moves them to "Left early". Their laps still count in the results.</p>
+    </form>
+
+    <div id="leftWrap" hidden>
+      <h2>Left early</h2>
+      <div id="leftList" class="left-list"></div>
+    </div>
+  </section>
+
+  <!-- RESULTS VIEW -->
+  <section id="resultsView" hidden>
+    <div class="toolbar">
+      <button id="backBtn" type="button">Back to counting</button>
+      <button id="copyBtn" type="button">Copy results</button>
+      <button id="drawBtn" type="button" class="primary">Prize draw</button>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Name</th><th class="n">Laps</th></tr></thead>
+      <tbody id="resultsBody"></tbody>
+      <tfoot><tr><td></td><td id="resultsPeople"></td><td class="n" id="resultsTotal"></td></tr></tfoot>
+    </table>
+    <h2>Results as text</h2>
+    <textarea id="copyText" class="copybox" readonly></textarea>
+    <h2>Start over</h2>
+    <button id="newBtn" type="button" class="danger">New session</button>
+    <div id="newConfirm" class="confirm" hidden>
+      <p>Clear all names and laps?</p>
+      <button id="newKeepNames" type="button">Keep names, reset laps</button>
+      <button id="newClearAll" type="button" class="danger">Clear everything</button>
+      <button id="newCancel" type="button">Cancel</button>
+    </div>
+  </section>
+
+  <!-- PRIZE DRAW VIEW -->
+  <section id="drawView" hidden>
+    <div class="toolbar">
+      <button id="drawBackBtn" type="button">Back to results</button>
+    </div>
+    <p class="hint">Each lap is one entry. More laps means a bigger slice of the wheel and a better chance to win.</p>
+    <div class="wheel-wrap">
+      <div class="pointer" aria-hidden="true"></div>
+      <canvas id="wheel" aria-label="Prize wheel"></canvas>
+    </div>
+    <button id="spinBtn" type="button" class="primary spin">Spin</button>
+    <div id="winnerCard" class="winner" hidden aria-live="polite">
+      <div class="winner-label">Winner</div>
+      <div id="winnerName" class="winner-name"></div>
+      <div id="winnerOdds" class="hint"></div>
+    </div>
+    <label class="check"><input id="removeWinners" type="checkbox" checked> Take winners off the wheel for the next spin</label>
+
+    <div id="winnersWrap" hidden>
+      <h2>Winners so far</h2>
+      <ol id="winnersList" class="winners"></ol>
+      <button id="clearWinners" type="button">Put all winners back on the wheel</button>
+    </div>
+
+    <h2>Entries</h2>
+    <div id="entryTable"></div>
+    <details class="edit-entries">
+      <summary>Edit entries</summary>
+      <p class="hint">One person per line as <code>Name: laps</code>. You can paste copied results here.</p>
+      <textarea id="entriesText" class="copybox"></textarea>
+      <button id="entriesApply" type="button">Update wheel</button>
+    </details>
+  </section>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+const KEY = "lap-counter-v1";
+let state = { people: [], history: [] }; // person: {id, name, laps, left}
+let editing = false;
+
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.people)) state = { people: s.people, history: s.history || [] }; } catch (e) {}
+if (!state.people.length && !(() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })()) {
+  // First run: example names so the screen shows how it works
+  ["Example: Alex", "Example: Sam", "Example: Jordan"].forEach(n => state.people.push({ id: uid(), name: n, laps: 0, left: false }));
+}
+
+function uid() { return Math.random().toString(36).slice(2, 10); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+const $ = id => document.getElementById(id);
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 1600); }
+
+function render() {
+  const active = state.people.filter(p => !p.left);
+  const left = state.people.filter(p => p.left);
+  $("total").textContent = state.people.reduce((a, p) => a + p.laps, 0);
+  $("undoBtn").disabled = !state.history.length;
+  $("editBtn").textContent = editing ? "Done editing" : "Edit names";
+
+  const list = $("list");
+  if (!active.length) {
+    list.innerHTML = '<div class="empty">No runners yet. Add names below.</div>';
+  } else if (editing) {
+    list.innerHTML = active.map(p => `
+      <div class="edit-row">
+        <input id="name-${p.id}" data-rename="${p.id}" value="${esc(p.name)}" aria-label="Name">
+        <span class="c">${p.laps}</span>
+        <button type="button" class="danger" data-remove="${p.id}">Remove</button>
+      </div>`).join("");
+  } else {
+    list.innerHTML = active.map(p => `
+      <div class="row">
+        <button type="button" class="tapper" data-inc="${p.id}">
+          <span class="name">${esc(p.name)}</span><span class="count">${p.laps}</span>
+        </button>
+        <button type="button" class="minus" data-dec="${p.id}" aria-label="Remove one lap from ${esc(p.name)}" ${p.laps ? "" : "disabled"}>−</button>
+      </div>`).join("");
+  }
+
+  $("leftWrap").hidden = !left.length;
+  $("leftList").innerHTML = left.map(p => `
+    <div class="left-item"><span>${esc(p.name)} · ${p.laps} laps</span>
+      <button type="button" data-restore="${p.id}">Bring back</button>
+      <button type="button" class="danger" data-delete="${p.id}">Delete</button></div>`).join("");
+}
+
+function find(id) { return state.people.find(p => p.id === id); }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.inc) {
+    const p = find(d.inc); p.laps++; state.history.push(p.id);
+    if (state.history.length > 500) state.history.shift();
+    save(); render();
+    const el = document.querySelector(`[data-inc="${p.id}"]`); if (el) { el.classList.add("bump"); }
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+  } else if (d.dec) {
+    const p = find(d.dec); if (p.laps > 0) { p.laps--; const i = state.history.lastIndexOf(p.id); if (i > -1) state.history.splice(i, 1); }
+    save(); render();
+  } else if (d.remove) {
+    const p = find(d.remove);
+    if (p.laps > 0) { p.left = true; toast(`${p.name} moved to Left early`); }
+    else { state.people = state.people.filter(x => x !== p); toast(`Removed ${p.name}`); }
+    save(); render();
+  } else if (d.restore) {
+    find(d.restore).left = false; save(); render();
+  } else if (d.delete) {
+    const p = find(d.delete); state.people = state.people.filter(x => x !== p);
+    state.history = state.history.filter(id => id !== p.id); save(); render();
+  }
+});
+
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.rename; if (!id) return;
+  const v = e.target.value.trim(); if (v) { find(id).name = v; save(); } else { e.target.value = find(id).name; }
+});
+
+$("undoBtn").onclick = () => {
+  const id = state.history.pop(); const p = id && find(id);
+  if (p && p.laps > 0) { p.laps--; toast(`Undid lap for ${p.name}`); }
+  save(); render();
+};
+$("editBtn").onclick = () => { editing = !editing; render(); };
+
+$("addForm").onsubmit = e => {
+  e.preventDefault();
+  const names = $("addInput").value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+  if (!names.length) return;
+  // Clear the example rows the first time real names go in
+  if (state.people.every(p => p.name.startsWith("Example: ") && p.laps === 0)) state.people = [];
+  const existing = new Set(state.people.map(p => p.name.toLowerCase()));
+  let added = 0;
+  names.forEach(n => { if (!existing.has(n.toLowerCase())) { state.people.push({ id: uid(), name: n, laps: 0, left: false }); existing.add(n.toLowerCase()); added++; } });
+  $("addInput").value = ""; save(); render();
+  toast(added ? `Added ${added} ${added === 1 ? "name" : "names"}` : "Those names are already on the list");
+};
+
+function showResults() {
+  const rows = [...state.people].sort((a, b) => b.laps - a.laps || a.name.localeCompare(b.name));
+  const total = rows.reduce((a, p) => a + p.laps, 0);
+  $("resultsBody").innerHTML = rows.map((p, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(p.name)}${p.left ? ' <span class="tag">(left early)</span>' : ""}</td><td class="n">${p.laps}</td></tr>`).join("")
+    || '<tr><td colspan="3">No runners</td></tr>';
+  $("resultsPeople").textContent = `${rows.length} ${rows.length === 1 ? "person" : "people"}`;
+  $("resultsTotal").textContent = total;
+  const date = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  $("copyText").value = `Laps — ${date}\n` + rows.map(p => `${p.name}: ${p.laps}`).join("\n") + `\n\nTotal: ${total} laps (${rows.length} people)`;
+  $("countView").hidden = true; $("resultsView").hidden = false; $("newConfirm").hidden = true;
+  $("title").textContent = "Results"; window.scrollTo(0, 0);
+}
+$("finishBtn").onclick = () => { editing = false; showResults(); };
+$("backBtn").onclick = () => { $("countView").hidden = false; $("resultsView").hidden = true; $("title").textContent = "Lap Counter"; render(); };
+$("copyBtn").onclick = () => {
+  const text = $("copyText").value;
+  navigator.clipboard.writeText(text).then(() => toast("Copied"), () => { $("copyText").select(); toast("Select all and copy the text below"); });
+};
+$("newBtn").onclick = () => { $("newConfirm").hidden = false; };
+$("newCancel").onclick = () => { $("newConfirm").hidden = true; };
+$("newKeepNames").onclick = () => { state.people = state.people.filter(p => !p.left); state.people.forEach(p => { p.laps = 0; p.left = false; }); state.history = []; save(); $("backBtn").onclick(); toast("Laps reset"); };
+$("newClearAll").onclick = () => { state = { people: [], history: [] }; save(); $("backBtn").onclick(); toast("Cleared"); };
+
+/* ---------- Prize draw ---------- */
+let entries = [];   // [{name, laps}]
+let winners = [];   // names in the order drawn
+let rot = 0, spinning = false;
+const SEGS = ["--seg1", "--seg2", "--seg3", "--seg4", "--seg5", "--seg6"];
+const DARK_TEXT = new Set(["--seg2"]); // yellow slice needs dark text
+
+function parseEntries(text) {
+  const out = [], seen = new Set();
+  text.split("\n").forEach(line => {
+    const m = line.trim().match(/^(.+?)[\s:,=-]+(\d+)$/);
+    if (!m) return;
+    const name = m[1].trim(), laps = parseInt(m[2], 10);
+    if (/^total$/i.test(name) || laps <= 0 || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase()); out.push({ name, laps });
+  });
+  return out;
+}
+function onWheel() {
+  const out = $("removeWinners").checked ? new Set(winners) : new Set();
+  return entries.filter(e => !out.has(e.name));
+}
+function segColor(i, n) {
+  // avoid two equal colors meeting where the wheel wraps around
+  let k = i % SEGS.length; if (n > 1 && i === n - 1 && k === 0) k = 1;
+  return SEGS[k];
+}
+
+function drawWheel() {
+  const c = $("wheel"), dpr = window.devicePixelRatio || 1, size = c.clientWidth;
+  if (!size) return;
+  if (c.width !== Math.round(size * dpr)) { c.width = c.height = Math.round(size * dpr); }
+  const ctx = c.getContext("2d"), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const r = size / 2, list = onWheel(), total = list.reduce((a, e) => a + e.laps, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  ctx.save(); ctx.translate(r, r); ctx.rotate(rot);
+  if (!total) {
+    ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, Math.PI * 2); ctx.fillStyle = v("--surface"); ctx.fill();
+    ctx.strokeStyle = v("--line"); ctx.lineWidth = 2; ctx.stroke();
+    ctx.rotate(-rot); ctx.fillStyle = v("--muted"); ctx.font = `600 16px ${v("--body")}`; ctx.textAlign = "center";
+    ctx.fillText("No entries on the wheel", 0, 6);
+  } else {
+    let a = 0;
+    list.forEach((e, i) => {
+      const span = e.laps / total * Math.PI * 2, key = segColor(i, list.length);
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r - 2, a - Math.PI / 2, a + span - Math.PI / 2); ctx.closePath();
+      ctx.fillStyle = v(key); ctx.fill();
+      if (list.length > 1) { ctx.strokeStyle = v("--bg"); ctx.lineWidth = 2; ctx.stroke(); }
+      if (span > 0.1) {
+        ctx.save(); ctx.rotate(a + span / 2 - Math.PI / 2);
+        ctx.fillStyle = v(DARK_TEXT.has(key) ? "--seg-text-dark" : "--seg-text");
+        const fs = Math.max(12, Math.min(22, size / 18));
+        ctx.font = `700 ${fs}px ${v("--display")}`; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        let label = e.name; const maxW = r * 0.62;
+        while (label.length > 1 && ctx.measureText(label).width > maxW) label = label.slice(0, -1);
+        if (label !== e.name) label = label.slice(0, -1) + "…";
+        ctx.fillText(label, r - 14, 0); ctx.restore();
+      }
+      a += span;
+    });
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(r, r, Math.max(14, r * 0.1), 0, Math.PI * 2);
+  ctx.fillStyle = v("--surface"); ctx.fill(); ctx.strokeStyle = v("--line"); ctx.lineWidth = 2; ctx.stroke();
+}
+
+function renderEntries(skipWheel) {
+  const out = $("removeWinners").checked ? new Set(winners) : new Set();
+  const list = onWheel(), total = list.reduce((a, e) => a + e.laps, 0);
+  const colorIdx = new Map(list.map((e, i) => [e.name, segColor(i, list.length)]));
+  $("entryTable").innerHTML = entries.length ? `<table><thead><tr><th>Name</th><th class="n">Entries</th><th class="n">Chance</th></tr></thead><tbody>` +
+    entries.map(e => {
+      const gone = out.has(e.name);
+      return `<tr class="${gone ? "out" : ""}"><td>${gone ? "" : `<span class="swatch" style="background:var(${colorIdx.get(e.name)})"></span>`}${esc(e.name)}</td>
+        <td class="n">${e.laps}</td><td class="n">${gone ? "–" : Math.round(e.laps / total * 100) + "%"}</td></tr>`;
+    }).join("") + `</tbody><tfoot><tr><td>${list.length} on the wheel</td><td class="n">${total}</td><td></td></tr></tfoot></table>`
+    : '<div class="empty">No one has any laps yet. Count some laps, or add entries below.</div>';
+  $("winnersWrap").hidden = !winners.length;
+  $("winnersList").innerHTML = winners.map(w => `<li>${esc(w)}</li>`).join("");
+  $("spinBtn").disabled = spinning || !total;
+  if (!skipWheel) drawWheel();
+}
+
+function randomUnit() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+
+function spin() {
+  const list = onWheel(), total = list.reduce((a, e) => a + e.laps, 0);
+  if (spinning || !total) return;
+  // Pick the winning entry (1 entry per lap), then find where it sits on the wheel
+  const ticket = Math.floor(randomUnit() * total);
+  let acc = 0, start = 0, win;
+  for (const e of list) { if (ticket < acc + e.laps) { win = e; start = acc; break; } acc += e.laps; }
+  const segStart = start / total * Math.PI * 2, segSpan = win.laps / total * Math.PI * 2;
+  const target = segStart + segSpan * (0.15 + 0.7 * randomUnit()); // land inside the slice, clear of its edges
+  const TAU = Math.PI * 2, reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const turns = reduce ? 1 : 6;
+  const delta = (((-target - rot) % TAU) + TAU) % TAU + turns * TAU;
+  const from = rot, dur = reduce ? 800 : 5200, t0 = performance.now();
+  spinning = true; $("spinBtn").disabled = true; $("winnerCard").hidden = true;
+  (function frame(now) {
+    const p = Math.min(1, (now - t0) / dur), ease = 1 - Math.pow(1 - p, 4);
+    rot = from + delta * ease; drawWheel();
+    if (p < 1) return requestAnimationFrame(frame);
+    rot %= TAU; spinning = false;
+    $("winnerName").textContent = win.name;
+    $("winnerOdds").textContent = `${win.laps} of ${total} entries (${Math.round(win.laps / total * 100)}% chance)`;
+    $("winnerCard").hidden = false;
+    winners.push(win.name);
+    if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (_) {}
+    // keep the winner's slice under the pointer until the next spin redraws the wheel
+    $("spinBtn").disabled = false;
+    // update the tables now; the wheel keeps showing the winner's slice until the next spin
+    renderEntries(true);
+    $("spinBtn").textContent = "Spin again";
+  })(t0);
+}
+
+function showDraw() {
+  entries = state.people.filter(p => p.laps > 0).map(p => ({ name: p.name, laps: p.laps }));
+  $("entriesText").value = entries.map(e => `${e.name}: ${e.laps}`).join("\n");
+  winners = []; rot = 0; $("winnerCard").hidden = true; $("spinBtn").textContent = "Spin";
+  $("resultsView").hidden = true; $("drawView").hidden = false; $("title").textContent = "Prize Draw";
+  window.scrollTo(0, 0); renderEntries();
+}
+$("drawBtn").onclick = showDraw;
+$("drawBackBtn").onclick = () => { if (spinning) return; $("drawView").hidden = true; showResults(); };
+$("spinBtn").onclick = () => { $("spinBtn").textContent = "Spin"; drawWheel(); spin(); };
+$("removeWinners").onchange = () => { if (!spinning) renderEntries(); };
+$("clearWinners").onclick = () => { if (spinning) return; winners = []; $("winnerCard").hidden = true; renderEntries(); };
+$("entriesApply").onclick = () => {
+  if (spinning) return;
+  entries = parseEntries($("entriesText").value);
+  winners = winners.filter(w => entries.some(e => e.name === w));
+  renderEntries(); toast(`Wheel updated: ${entries.length} ${entries.length === 1 ? "person" : "people"}`);
+};
+window.addEventListener("resize", () => { if (!$("drawView").hidden && !spinning) drawWheel(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!$("drawView").hidden) drawWheel(); });
+
+// Keep the screen awake while counting (ignored if the device refuses)
+async function wake() { try { if (navigator.wakeLock && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", wake); wake();
+
+render();
+</script>
+</body>
+</html>
