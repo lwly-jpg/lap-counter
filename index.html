@@ -329,6 +329,7 @@ const DARK_TEXT = new Set(["--seg2"]); // yellow slice needs dark text
 function parseEntries(text) {
   const out = [], seen = new Set();
   text.split("\n").forEach(line => {
+    if (/^Laps\s+\u2014/.test(line.trim())) return; // header line of copied results
     const m = line.trim().match(/^(.+?)[\s:,=-]+(\d+)$/);
     if (!m) return;
     const name = m[1].trim(), laps = parseInt(m[2], 10);
@@ -443,6 +444,7 @@ function showDraw() {
   $("entriesText").value = entries.map(e => `${e.name}: ${e.laps}`).join("\n");
   winners = []; rot = 0; $("winnerCard").hidden = true; $("spinBtn").textContent = "Spin";
   $("resultsView").hidden = true; $("drawView").hidden = false; $("title").textContent = "Prize Draw";
+  $("drawView").querySelector("details").open = !entries.length; // nothing counted here: open the paste box
   window.scrollTo(0, 0); renderEntries();
 }
 $("drawBtn").onclick = showDraw;
